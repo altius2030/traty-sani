@@ -7,6 +7,8 @@ import {
   readdirSync,
   unlinkSync,
   statSync,
+  readFileSync,
+  writeFileSync,
 } from 'fs';
 import Database from 'better-sqlite3';
 import { applySchema } from './schema';
@@ -75,7 +77,10 @@ function timestamp(): string {
 function makeBackup(dbPath: string, prefix: string): string | null {
   if (!existsSync(dbPath)) return null;
   try {
-    const dest = join(getBackupsDir(), `expenses-${prefix}-${timestamp()}.db`);
+    // Имя базы в файле копии: с несколькими аккаунтами иначе не разобрать,
+    // чья это копия.
+    const base = dbPath.replace(/\\/g, '/').split('/').pop()?.replace(/\.db$/i, '') || 'db';
+    const dest = join(getBackupsDir(), `expenses-${base}-${prefix}-${timestamp()}.db`);
     copyFileSync(dbPath, dest);
 
     // Ротация: оставляем последние BACKUP_KEEP копий
@@ -114,13 +119,72 @@ function getBundledTemplatePath(): string | null {
   return null;
 }
 
+/** Аккаунт (профиль): у каждого своя база. */
+interface Profile {
+  id: string;
+  name: string;
+  /** Имя файла базы внутри <userData>/database */
+  file: string;
+}
+
+interface ProfileStore {
+  activeId: string;
+  profiles: Profile[];
+}
+
+function getProfilesPath(): string {
+  return join(app.getPath('userData'), 'profiles.json');
+}
+
+/**
+ * Читает список аккаунтов. При первом запуске создаёт один — «Основная база»,
+ * указывающий на существующий expenses.db, чтобы ничего не потерять.
+ */
+function readProfiles(): ProfileStore {
+  const p = getProfilesPath();
+  if (existsSync(p)) {
+    try {
+      const parsed = JSON.parse(readFileSync(p, 'utf8')) as Partial<ProfileStore>;
+      if (Array.isArray(parsed.profiles) && parsed.profiles.length > 0) {
+        const profiles = parsed.profiles.filter(
+          (x): x is Profile => !!x && typeof x.id === 'string' && typeof x.file === 'string'
+        );
+        if (profiles.length > 0) {
+          const activeId =
+            typeof parsed.activeId === 'string' && profiles.some((x) => x.id === parsed.activeId)
+              ? parsed.activeId
+              : profiles[0].id;
+          return { activeId, profiles };
+        }
+      }
+    } catch (err) {
+      console.error('[profiles] Не удалось прочитать profiles.json:', err);
+    }
+  }
+  return {
+    activeId: 'main',
+    profiles: [{ id: 'main', name: 'Основная база', file: 'expenses.db' }],
+  };
+}
+
+function writeProfiles(store: ProfileStore): void {
+  writeFileSync(getProfilesPath(), JSON.stringify(store, null, 2), 'utf8');
+}
+
+/** Активный аккаунт; если его нет — первый из списка. */
+function getActiveProfile(): Profile {
+  const store = readProfiles();
+  return store.profiles.find((p) => p.id === store.activeId) ?? store.profiles[0];
+}
+
 function getDbPath(): string {
   const userDataPath = app.getPath('userData');
   const dbDir = join(userDataPath, 'database');
   if (!existsSync(dbDir)) {
     mkdirSync(dbDir, { recursive: true });
   }
-  const dbPath = join(dbDir, 'expenses.db');
+  const profile = getActiveProfile();
+  const dbPath = join(dbDir, profile.file);
 
   // РџРµСЂРІС‹Р№ Р·Р°РїСѓСЃРє РЅР° СЌС‚РѕРј РєРѕРјРїСЊСЋС‚РµСЂРµ: СЂР°Р·РІРѕСЂР°С‡РёРІР°РµРј С€Р°Р±Р»РѕРЅРЅСѓСЋ Р‘Р” РёР· СѓСЃС‚Р°РЅРѕРІС‰РёРєР°
   if (!existsSync(dbPath)) {
@@ -161,6 +225,125 @@ function initDatabase(): Database.Database {
 
   return database;
 }
+
+// ——— Аккаунты (профили) ———
+
+/** Размер файла базы в байтах — чтобы в списке было видно, какая база сколько весит. */
+function profileSize(file: string): number {
+  try {
+    return statSync(join(app.getPath('userData'), 'database', file)).size;
+  } catch {
+    return 0;
+  }
+}
+
+function listProfiles() {
+  const store = readProfiles();
+  return {
+    activeId: store.activeId,
+    profiles: store.profiles.map((p) => ({
+      id: p.id,
+      name: p.name,
+      file: p.file,
+      size: profileSize(p.file),
+    })),
+  };
+}
+
+/**
+ * Закрывает текущую базу и открывает базу выбранного аккаунта.
+ *
+ * Интерфейс после этого перезагружается: все данные в памяти относились к
+ * прежней базе, и продолжать с ними нельзя.
+ */
+function switchToProfile(id: string): void {
+  const store = readProfiles();
+  const profile = store.profiles.find((p) => p.id === id);
+  if (!profile) throw new Error('Аккаунт не найден');
+
+  if (db) {
+    try {
+      db.close();
+    } catch {
+      /* уже закрыта */
+    }
+    db = null;
+  }
+
+  writeProfiles({ ...store, activeId: id });
+  db = initDatabase();
+}
+
+ipcMain.handle('profiles:list', () => listProfiles());
+
+ipcMain.handle('profiles:create', (_, name: string) => {
+  const clean = String(name || '').trim().replace(/\s+/g, ' ');
+  if (!clean) throw new Error('Введите название аккаунта');
+  const store = readProfiles();
+  if (store.profiles.some((p) => p.name.toLowerCase() === clean.toLowerCase())) {
+    throw new Error('Аккаунт с таким названием уже есть');
+  }
+  const id = `p${Date.now().toString(36)}`;
+  const file = `${id}.db`;
+  const dbPath = join(app.getPath('userData'), 'database', file);
+  // Пустая база — из шаблона установщика, чтобы не тащить чужие записи
+  const template = getBundledTemplatePath();
+  if (template) copyFileSync(template, dbPath);
+
+  const next: ProfileStore = {
+    ...store,
+    profiles: [...store.profiles, { id, name: clean, file }],
+  };
+  writeProfiles(next);
+  return { id, name: clean, file };
+});
+
+ipcMain.handle('profiles:rename', (_, p: { id: string; name: string }) => {
+  const clean = String(p.name || '').trim().replace(/\s+/g, ' ');
+  if (!clean) throw new Error('Введите название аккаунта');
+  const store = readProfiles();
+  if (!store.profiles.some((x) => x.id === p.id)) throw new Error('Аккаунт не найден');
+  writeProfiles({
+    ...store,
+    profiles: store.profiles.map((x) => (x.id === p.id ? { ...x, name: clean } : x)),
+  });
+  return { success: true };
+});
+
+ipcMain.handle('profiles:delete', (_, id: string) => {
+  const store = readProfiles();
+  const profile = store.profiles.find((x) => x.id === id);
+  if (!profile) throw new Error('Аккаунт не найден');
+  if (store.profiles.length === 1) {
+    throw new Error('Нельзя удалить единственный аккаунт');
+  }
+
+  // Файл базы удаляем вместе с аккаунтом: иначе он бы жил сам по себе.
+  const dbPath = join(app.getPath('userData'), 'database', profile.file);
+  if (existsSync(dbPath)) {
+    if (store.activeId === id) {
+      // Удаляем активный — сначала переключаемся, иначе база осталась бы
+      // открытой в процессе удаления.
+      const fallback = store.profiles.find((x) => x.id !== id)!;
+      switchToProfile(fallback.id);
+    }
+    try {
+      unlinkSync(dbPath);
+    } catch (err) {
+      console.error('[profiles] Не удалось удалить файл базы:', err);
+    }
+  }
+
+  const rest = store.profiles.filter((x) => x.id !== id);
+  const activeId = store.activeId === id ? rest[0].id : store.activeId;
+  writeProfiles({ activeId, profiles: rest });
+  return { success: true, activeId };
+});
+
+ipcMain.handle('profiles:switch', (_, id: string) => {
+  switchToProfile(id);
+  return { success: true };
+});
 
 function createWindow() {
   const isMac = process.platform === 'darwin';

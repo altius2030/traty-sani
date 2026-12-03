@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Wallet, Save, RefreshCw, Sun, Moon, Repeat, HandCoins, ArrowLeftRight } from 'lucide-react';
+import { Wallet, Save, RefreshCw, Sun, Moon, Repeat, HandCoins, ArrowLeftRight, Users } from 'lucide-react';
 import Sidebar from './components/Sidebar';
 import ExpenseTable from './components/ExpenseTable';
 import AddExpenseModal, {
@@ -20,6 +20,7 @@ import { RecurringModal } from './components/Recurring';
 import { LoansIncomeModal } from './components/Loans';
 import { TransferModal } from './components/Transfers';
 import { WriteoffModal } from './components/Writeoffs';
+import { ProfilesModal } from './components/Profiles';
 import { MovementsModal } from './components/Movements';
 import type {
   DepositCategory,
@@ -226,6 +227,12 @@ function App() {
   const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
   const [transfers, setTransfers] = useState<TransferItem[]>([]);
   const [writeoffs, setWriteoffs] = useState<WriteoffItem[]>([]);
+  /** Аккаунты: у каждого своя база. activeProfileName — для строки заголовка */
+  const [profiles, setProfiles] = useState<
+    { id: string; name: string; file: string; size: number }[]
+  >([]);
+  const [activeProfileId, setActiveProfileId] = useState<string>('');
+  const activeProfileName = profiles.find((p) => p.id === activeProfileId)?.name ?? '';
   const [movementsData, setMovementsData] = useState<{
     movements: MoneyMovement[];
     withheld: number;
@@ -262,6 +269,7 @@ function App() {
     | { type: 'loans' }
     | { type: 'transfers' }
     | { type: 'writeoffs' }
+    | { type: 'profiles' }
     | { type: 'movements' }
     | null
   >(null);
@@ -365,6 +373,13 @@ const loadRecurring = useCallback(async () => {
   const loadWriteoffs = useCallback(async () => {
     const data = await window.electronAPI.getWriteoffs();
     setWriteoffs(data);
+  }, []);
+
+  /** Список аккаунтов — читается из главного процесса (файл profiles.json) */
+  const loadProfiles = useCallback(async () => {
+    const data = await window.electronAPI.profilesList();
+    setActiveProfileId(data.activeId);
+    setProfiles(data.profiles);
   }, []);
 
   const loadMovements = useCallback(async () => {
@@ -493,6 +508,7 @@ const loadRecurring = useCallback(async () => {
           loadRecurring(),
           loadLoansAndIncome(),
           loadAccounts(),
+          loadProfiles(),
         ]);
       } catch (err) {
         console.error('Ошибка загрузки:', err);
@@ -507,6 +523,7 @@ const loadRecurring = useCallback(async () => {
     loadRecurring,
     loadLoansAndIncome,
     loadAccounts,
+    loadProfiles,
   ]);
 
   useEffect(() => {
@@ -525,6 +542,11 @@ const loadRecurring = useCallback(async () => {
     if (modal?.type !== 'writeoffs') return;
     loadWriteoffs().catch(() => {});
   }, [modal?.type, loadWriteoffs]);
+
+  useEffect(() => {
+    if (modal?.type !== 'profiles') return;
+    loadProfiles().catch(() => {});
+  }, [modal?.type, loadProfiles]);
 
   // Движение денег живёт в своём окне и тоже подвязано к периоду
   useEffect(() => {
@@ -1325,6 +1347,34 @@ const handlePayRecurringByTitle = async (title: string, amount: number) => {
     addToast('Списание удалено', 'info');
   };
 
+  // ——— Аккаунты ———
+
+  const handleCreateProfile = async (name: string) => {
+    await window.electronAPI.profileCreate(name);
+    await loadProfiles();
+  };
+
+  const handleRenameProfile = async (id: string, name: string) => {
+    await window.electronAPI.profileRename(id, name);
+    await loadProfiles();
+  };
+
+  const handleDeleteProfile = async (id: string) => {
+    await window.electronAPI.profileDelete(id);
+    await loadProfiles();
+  };
+
+  /**
+   * Переключение аккаунта. Главный процесс закрывает старую базу и открывает
+   * новую, поэтому интерфейс перезагружается: в памяти остались данные
+   * прежней базы, и использовать их нельзя.
+   */
+  const handleSwitchProfile = async (id: string) => {
+    await window.electronAPI.profileSwitch(id);
+    await loadProfiles();
+    location.reload();
+  };
+
   /**
  * Загрузка месяца для календаря.
  *
@@ -1598,6 +1648,17 @@ const handleOpenReleases = async () => {
                 role="menuitem"
                 onClick={() => {
                   setFileMenuOpen(false);
+                  setModal({ type: 'profiles' });
+                }}
+              >
+                <Users size={15} />
+                Аккаунты
+              </button>
+              <button
+                className="file-menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setFileMenuOpen(false);
                   setModal({ type: 'balance' });
                 }}
               >
@@ -1714,7 +1775,13 @@ const handleOpenReleases = async () => {
         </button>
 
         <span className="drag-region-title">
-          Траты Сани <span className="drag-region-version">v{__APP_VERSION__}</span>
+          Траты Сани{' '}
+          {activeProfileName && (
+            <span className="drag-region-profile" title={`База аккаунта «${activeProfileName}»`}>
+              · {activeProfileName}
+            </span>
+          )}{' '}
+          <span className="drag-region-version">v{__APP_VERSION__}</span>
         </span>
 
         <button
@@ -2006,6 +2073,18 @@ const handleOpenReleases = async () => {
           onAdd={handleAddWriteoff}
           onUpdate={handleUpdateWriteoff}
           onDelete={handleDeleteWriteoff}
+        />
+      )}
+
+      {modal?.type === 'profiles' && (
+        <ProfilesModal
+          profiles={profiles}
+          activeId={activeProfileId}
+          onClose={() => setModal(null)}
+          onCreate={handleCreateProfile}
+          onRename={handleRenameProfile}
+          onDelete={handleDeleteProfile}
+          onSwitch={handleSwitchProfile}
         />
       )}
 

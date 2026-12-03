@@ -345,6 +345,47 @@ input::placeholder {
   font-variant-numeric: tabular-nums;
 }
 
+/* Текущий аккаунт в заголовке окна */
+.drag-region-profile {
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--accent-primary);
+  margin-left: 6px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Аккаунты в окне «Аккаунты» */
+.profile-row.active {
+  border: 1px solid var(--accent-purple);
+  background: rgba(139, 92, 246, 0.08);
+}
+
+.profile-active-badge {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--accent-purple);
+  background: rgba(139, 92, 246, 0.14);
+}
+
+/* Подтверждение удаления аккаунта — вместо системного диалога */
+.profile-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.profile-confirm .btn {
+  padding: 4px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 /* macOS: системные кнопки («светофор») находятся слева, поэтому освобождаем
    под них место — иначе они перекрывают заголовок. Зона перетаскивания
    остаётся в правой части полосы. */

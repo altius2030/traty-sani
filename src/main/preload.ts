@@ -24,6 +24,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   makeBackup: () => ipcRenderer.invoke('db:makeBackup'),
   getBackups: () => ipcRenderer.invoke('db:getBackups'),
+
+  // ——— Аккаунты (у каждого своя база) ———
+  profilesList: () => ipcRenderer.invoke('profiles:list'),
+  profileCreate: (name: string) => ipcRenderer.invoke('profiles:create', name),
+  profileRename: (id: string, name: string) => ipcRenderer.invoke('profiles:rename', { id, name }),
+  profileDelete: (id: string) => ipcRenderer.invoke('profiles:delete', id),
+  profileSwitch: (id: string) => ipcRenderer.invoke('profiles:switch', id),
   getDeleteImpact: (kind: 'category' | 'subcategory', id: number) =>
     ipcRenderer.invoke('db:getDeleteImpact', kind, id),
   

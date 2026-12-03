@@ -69,7 +69,16 @@ export interface ElectronAPI {
   }>;
   makeBackup(): Promise<{ path: string }>;
   getBackups(): Promise<{ name: string; path: string; size: number }[]>;
-  getDeleteImpact(
+
+  /** Аккаунты: у каждого своя база данных */
+  profilesList(): Promise<{
+    activeId: string;
+    profiles: { id: string; name: string; file: string; size: number }[];
+  }>;
+  profileCreate(name: string): Promise<{ id: string; name: string; file: string }>;
+  profileRename(id: string, name: string): Promise<{ success: boolean }>;
+  profileDelete(id: string): Promise<{ success: boolean; activeId: string }>;
+  profileSwitch(id: string): Promise<{ success: boolean }>;  getDeleteImpact(
     kind: 'category' | 'subcategory' | 'subitem',
     id: number
   ): Promise<{
