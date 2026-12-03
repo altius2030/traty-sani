@@ -18,7 +18,7 @@ import type {
   AccountBalance,
 } from '../types';
 import { RECURRING_FREQUENCIES, frequencyLabel } from '../types';
-import { formatMoney, toISODate } from '../lib/format';
+import { formatMoney, toISODate, currencySymbol } from '../lib/format';
 
 function todayISO(): string {
   return toISODate(new Date());
@@ -85,7 +85,7 @@ function ReceiveDialog({
 
           <div className="form-group">
             <label className="form-label" htmlFor="receive-amount">
-              Сколько пришло на руки (₸)
+              Сколько пришло на руки ({currencySymbol()})
             </label>
             <input
               id="receive-amount"
@@ -454,7 +454,7 @@ export function LoansIncomeModal({
 
                 <div className="form-row">
                   <div className="form-group">
-                    <label className="form-label">Сумма (₸)</label>
+                    <label className="form-label">Сумма ({currencySymbol()})</label>
                     <input
                       type="number"
                       value={loanForm.amount}
@@ -738,7 +738,7 @@ export function LoansIncomeModal({
 
                 <div className="form-row">
                   <div className="form-group">
-                    <label className="form-label">Сумма до удержания (₸)</label>
+                    <label className="form-label">Сумма до удержания ({currencySymbol()})</label>
                     <input
                       type="number"
                       value={incomeForm.amount}
@@ -814,7 +814,7 @@ export function LoansIncomeModal({
 
                 <div className="form-row">
                   <div className="form-group">
-                    <label className="form-label">Сумма на руки (₸)</label>
+                    <label className="form-label">Сумма на руки ({currencySymbol()})</label>
                     <input
                       type="number"
                       value={incomeForm.netAmount || ''}

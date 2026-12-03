@@ -241,6 +241,30 @@ input::placeholder {
   background: var(--border-color);
 }
 
+/* Выбор валюты в меню «Файл» */
+.file-menu-currency {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.file-menu-currency-label {
+  color: var(--text-secondary);
+}
+
+.file-menu-currency select {
+  font-size: 13px;
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
 .file-menu-footer {
   padding: 6px 10px 2px;
   font-size: 11px;

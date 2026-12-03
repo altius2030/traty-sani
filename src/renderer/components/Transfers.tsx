@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X, ArrowLeftRight, Plus, Trash2 } from 'lucide-react';
 import type { AccountBalance, TransferItem } from '../types';
-import { formatMoney, toISODate } from '../lib/format';
+import { formatMoney, toISODate, currencySymbol } from '../lib/format';
 
 export interface TransferModalProps {
   accounts: AccountBalance[];
@@ -129,7 +129,7 @@ export function TransferModal({
 
                 <div className="form-row">
                   <div className="form-group">
-                    <label className="form-label">Сумма (₸)</label>
+                    <label className="form-label">Сумма ({currencySymbol()})</label>
                     <input
                       type="number"
                       value={amount}

@@ -18,7 +18,7 @@ import type {
   DepositCategory,
 } from '../types';
 import { RECURRING_FREQUENCIES, frequencyLabel } from '../types';
-import { formatMoney, toISODate } from '../lib/format';
+import { formatMoney, toISODate, currencySymbol } from '../lib/format';
 import { getCategoryIcon as getCategoryIconDef } from '../lib/icons';
 
 /** Сегодняшняя дата как YYYY-MM-DD — граница, после которой платёж просрочен */
@@ -618,7 +618,7 @@ export function RecurringModal({
 
               <div className="form-row">
                 <label className="form-group">
-                  <span>Сумма (₸)</span>
+                  <span>Сумма ({currencySymbol()})</span>
                   <input
                     type="number"
                     value={form.amount}

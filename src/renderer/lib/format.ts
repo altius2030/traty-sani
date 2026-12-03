@@ -1,20 +1,79 @@
 import type { Period, PeriodPreset } from '../types';
 
-/** Валюта приложения: казахстанский тенге */
-export const CURRENCY = 'KZT';
-const LOCALE = 'kk-KZ';
+/**
+ * Валюта приложения.
+ *
+ * Выбирается в «Файл» → «Валюта» и запоминается между запусками. Тенге —
+ * по умолчанию (исторически все суммы в базе в тенге), рубли — для тех, кто
+ * ведёт учёт в ₽.
+ *
+ * Значение живёт в модуле, а не в состоянии React: formatMoney вызывается
+ * из десятков мест, и прокидывать валюту через пропсы в каждый пришлось бы
+ * везде. Подписка (subscribeCurrency) нужна только тем, кто рисует подпись
+ * валюты, — по ней компонент перерисуется.
+ */
+export type CurrencyCode = 'KZT' | 'RUB';
+
+const CURRENCY_KEY = 'traty-sani:currency';
+
+function readStoredCurrency(): CurrencyCode {
+  try {
+    return localStorage.getItem(CURRENCY_KEY) === 'RUB' ? 'RUB' : 'KZT';
+  } catch {
+    return 'KZT';
+  }
+}
+
+let currency: CurrencyCode = readStoredCurrency();
+const listeners = new Set<() => void>();
+
+export function getCurrency(): CurrencyCode {
+  return currency;
+}
+
+export function setCurrency(next: CurrencyCode): void {
+  if (next === currency) return;
+  currency = next;
+  try {
+    localStorage.setItem(CURRENCY_KEY, next);
+  } catch {
+    /* приватный режим — просто не запомним */
+  }
+  listeners.forEach((l) => l());
+}
+
+/** Подписка на смену валюты: возвращает функцию отписки */
+export function subscribeCurrency(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** Символ валюты — для подписей полей вроде «Сумма (₸)» */
+export function currencySymbol(): string {
+  return currency === 'RUB' ? '₽' : '₸';
+}
+
+function intlLocale(): { locale: string; code: string } {
+  return currency === 'RUB'
+    ? { locale: 'ru-RU', code: 'RUB' }
+    : { locale: 'kk-KZ', code: 'KZT' };
+}
 
 export function formatMoney(value: number): string {
-  return new Intl.NumberFormat(LOCALE, {
+  const { locale, code } = intlLocale();
+  return new Intl.NumberFormat(locale, {
     style: 'currency',
-    currency: CURRENCY,
+    currency: code,
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   }).format(value || 0);
 }
 
 export function formatNumber(value: number): string {
-  return new Intl.NumberFormat(LOCALE, {
+  const { locale } = intlLocale();
+  return new Intl.NumberFormat(locale, {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   }).format(value || 0);

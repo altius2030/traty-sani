@@ -24,6 +24,8 @@ import {
 interface ReportXlsxPayload {
   title: string;
   period: string;
+  /** Символ валюты — приходит из интерфейса, где выбрана валюта */
+  currencySymbol?: string;
   startBalance: number;
   totalDeposits: number;
   totalExpenses: number;
@@ -1563,11 +1565,14 @@ ipcMain.handle('report:exportXlsx', async (_, payload: ReportXlsxPayload) => {
 type XlsxRow = XlsxCell[];
 
   // ——— Лист «Отчёт» ———
+  // Символ валюты приходит из интерфейса — в главном процессе нет доступа
+  // к localStorage, где хранится выбор.
+  const cur = payload.currencySymbol || '₸';
   const rows: XlsxRow[] = [
     [{ value: payload.title || 'Отчёт', bold: true }],
     [{ value: `Период: ${payload.period}`, bold: false }],
     [],
-    [{ value: 'Показатель', bold: true }, { value: 'Сумма, ₸', bold: true }],
+    [{ value: 'Показатель', bold: true }, { value: `Сумма, ${cur}`, bold: true }],
     [{ value: 'Начало (база)', bold: true }, { value: isNum(payload.startBalance), numFmt: MONEY }],
     [{ value: 'Внесения за период', bold: true }, { value: isNum(payload.totalDeposits), numFmt: MONEY }],
     [{ value: 'Траты за период', bold: true }, { value: isNum(payload.totalExpenses), numFmt: MONEY }],
@@ -1606,7 +1611,7 @@ type XlsxRow = XlsxCell[];
 
   if (payload.checkpoint?.date) {
     rows.push([
-      { value: `Базовая отметка: ${isNum(payload.checkpoint.amount)} ₸ от ${payload.checkpoint.date}` },
+      { value: `Базовая отметка: ${isNum(payload.checkpoint.amount)} ${cur} от ${payload.checkpoint.date}` },
     ]);
   }
 
@@ -1623,7 +1628,7 @@ type XlsxRow = XlsxCell[];
     { value: 'Категория', bold: true },
     { value: 'Подкатегория', bold: true },
     { value: 'Статья', bold: true },
-    { value: 'Сумма, ₸', bold: true },
+    { value: `Сумма, ${cur}`, bold: true },
     { value: 'Комментарий', bold: true },
   ]);
   for (const e of payload.expenseRows) {

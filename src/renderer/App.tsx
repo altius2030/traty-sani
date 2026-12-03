@@ -48,7 +48,12 @@ import {
   getPresetPeriod,
   parseCategoriesSubcategories,
   toISODate,
+  getCurrency,
+  setCurrency,
+  subscribeCurrency,
+  currencySymbol,
 } from './lib/format';
+import type { CurrencyCode } from './lib/format';
 
 /**
  * Подтверждение удаления справочника.
@@ -158,8 +163,6 @@ function App() {
   const [period, setPeriod] = useState<Period>(getPresetPeriod('month'));
   const [activeTab, setActiveTab] = useState<MainTab>('expenses');
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
-  const [selectedSubcategoryId, setSelectedSubcategoryId] = useState<number | null>(null);
-  const [selectedSubitemId, setSelectedSubitemId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>({
@@ -169,6 +172,8 @@ function App() {
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const fileMenuRef = useRef<HTMLDivElement>(null);
   const [theme, setTheme] = useState<Theme>(readStoredTheme);
+  /** Валюта оформления — тенге по умолчанию, переключается в «Файл» */
+  const [currency, setCurrencyState] = useState<CurrencyCode>(getCurrency());
 
   // Фильтр таблицы. Хранится текстом, а не распарсенным числом: во время
   // набора поле не должно прыгать, а пустая строка — это «без ограничения»
@@ -196,6 +201,14 @@ function App() {
     const today = toISODate(new Date());
     setWorkingDate(today);
     try { localStorage.setItem(WORKING_DATE_KEY, today); } catch { /* ignore */ }
+  }, []);
+
+  // Смена валюты живёт в модуле format.ts (её читают formatMoney и подписи),
+  // поэтому подписываемся здесь, чтобы перерисовать интерфейс.
+  useEffect(() => subscribeCurrency(() => setCurrencyState(getCurrency())), []);
+  const handleCurrencyChange = useCallback((next: CurrencyCode) => {
+    setCurrency(next);
+    setCurrencyState(next);
   }, []);
 
   // ——— Регулярные платежи ———
@@ -990,12 +1003,6 @@ useEffect(() => {
 
   const handleSelectCategory = (id: number) => {
     setSelectedCategoryId(id);
-    setSelectedSubcategoryId(null);
-    setSelectedSubitemId(null);
-  };
-
-  const handleSelectSubcategory = (id: number | null) => {
-    setSelectedSubcategoryId(id);
   };
 
   // Отчёт загружается внутри ReportModal, здесь только открываем окно
@@ -1342,26 +1349,37 @@ const loadRecurringCalendar = useCallback(
     if (accountName) lines.push(`Счёт: ${accountName}`);
     if (categoryName) lines.push(`Категория: ${categoryName}`);
     lines.push('');
-    lines.push(`На начало периода: ${rep.startBalance.toFixed(2)} ₸`);
-    lines.push(`Внесения за период: ${rep.totalDeposits.toFixed(2)} ₸`);
-    lines.push(`Траты за период: ${rep.totalExpenses.toFixed(2)} ₸`);
+    const cur = currencySymbol();
+    lines.push(`На начало периода: ${rep.startBalance.toFixed(2)} ${cur}`);
+    lines.push(`Внесения за период: ${rep.totalDeposits.toFixed(2)} ${cur}`);
+    lines.push(`Траты за период: ${rep.totalExpenses.toFixed(2)} ${cur}`);
     // Кредиты — слагаемое, без которого суммы выше не дают «На выходе».
     // Не пишем его безусловно: в периоде без займов строка только мешает.
     if (rep.loanTaken > 0 || rep.loanRepaid > 0) {
       lines.push(
-        `Кредиты за период: взято ${rep.loanTaken.toFixed(2)} ₸, ` +
-          `возвращено ${rep.loanRepaid.toFixed(2)} ₸, итого ${rep.loanNet.toFixed(2)} ₸`
+        `Кредиты за период: взято ${rep.loanTaken.toFixed(2)} ${cur}, ` +
+          `возвращено ${rep.loanRepaid.toFixed(2)} ${cur}, итого ${rep.loanNet.toFixed(2)} ${cur}`
       );
+    }
+    // Списания и переводы — тоже не траты, но остаток меняют
+    if ((rep.writeoffs ?? 0) > 0) {
+      lines.push(`Списания за период: ${rep.writeoffs!.toFixed(2)} ${cur}`);
+    }
+    if ((rep.transferOut ?? 0) > 0) {
+      lines.push(`Переводы отданные: ${rep.transferOut!.toFixed(2)} ${cur}`);
+    }
+    if ((rep.transferIn ?? 0) > 0) {
+      lines.push(`Переводы полученные: ${rep.transferIn!.toFixed(2)} ${cur}`);
     }
     // Удержание агрегатора — не трата, в суммы не входит, но сумму отнимает
     // от того, что было начислено. Отдельной строкой, иначе в выгрузке пропадёт.
     if (rep.withheldByAggregators > 0) {
-      lines.push(`Удержано агрегаторами: ${rep.withheldByAggregators.toFixed(2)} ₸ (из внесений)`);
+      lines.push(`Удержано агрегаторами: ${rep.withheldByAggregators.toFixed(2)} ${cur} (из внесений)`);
     }
-    lines.push(`На выходе: ${rep.endBalance.toFixed(2)} ₸`);
+    lines.push(`На выходе: ${rep.endBalance.toFixed(2)} ${cur}`);
     if (rep.baseCheckpoint?.date) {
       lines.push(
-        `Базовая отметка остатка: ${rep.baseCheckpoint.amount.toFixed(2)} ₸ от ${rep.baseCheckpoint.date}`
+        `Базовая отметка остатка: ${rep.baseCheckpoint.amount.toFixed(2)} ${cur} от ${rep.baseCheckpoint.date}`
       );
     }
 
@@ -1458,6 +1476,7 @@ const loadRecurringCalendar = useCallback(
       const depositColors = depositColorMap(rep);
 
       const result = await window.electronAPI.exportReportXlsx({
+        currencySymbol: currencySymbol(),
         title: `Отчёт: ${getPeriodLabel(p)}${accountLabel}${categoryLabel}`,
         period: `${p.startDate} — ${p.endDate}`,
         startBalance: rep.startBalance,
@@ -1641,6 +1660,21 @@ const handleOpenReleases = async () => {
                 <ArrowLeftRight size={15} />
                 Переводы между счетами
               </button>
+
+              {/* Валюта оформления. Суммы в базе не пересчитываются: меняется
+                  только знак и локаль форматирования. */}
+              <div className="file-menu-currency" onClick={(e) => e.stopPropagation()}>
+                <span className="file-menu-currency-label">Валюта</span>
+                <select
+                  value={currency}
+                  onChange={(e) => handleCurrencyChange(e.target.value as CurrencyCode)}
+                  aria-label="Валюта"
+                >
+                  <option value="KZT">Тенге (₸)</option>
+                  <option value="RUB">Рубли (₽)</option>
+                </select>
+              </div>
+
               <div className="file-menu-separator" />
               <div className="file-menu-shortcuts">
                 <div className="file-menu-shortcuts-title">Горячие клавиши</div>
@@ -1697,20 +1731,13 @@ const handleOpenReleases = async () => {
         <Sidebar
           categories={categories}
           selectedCategoryId={selectedCategoryId}
-          selectedSubcategoryId={selectedSubcategoryId}
-          selectedSubitemId={selectedSubitemId}
           currentBalance={currentBalance}
           baseCheckpoint={baseCheckpoint}
           onSelectCategory={handleSelectCategory}
-          onSelectSubcategory={handleSelectSubcategory}
-          onSelectSubitem={setSelectedSubitemId}
-          onDeleteSubitem={askDeleteSubitem}
           onAddExpense={(categoryId, subcategoryId, subitemId) =>
             setModal({ type: 'expense', categoryId, subcategoryId, subitemId })
           }
           onOpenCategoryManager={() => setModal({ type: 'categories' })}
-          onDeleteCategory={(id) => askDelete('category', id)}
-          onDeleteSubcategory={(id) => askDelete('subcategory', id)}
           recurring={dueRecurring}
           recurringMonthly={recurringMonthly}
           onPayRecurring={handlePayRecurring}

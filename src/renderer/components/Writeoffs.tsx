@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X, Plus, Trash2, Pencil, MinusCircle } from 'lucide-react';
 import type { AccountBalance, WriteoffItem } from '../types';
-import { formatMoney, toISODate } from '../lib/format';
+import { formatMoney, toISODate, currencySymbol } from '../lib/format';
 
 export interface WriteoffModalProps {
   accounts: AccountBalance[];
@@ -138,7 +138,7 @@ export function WriteoffModal({
                     </select>
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Сумма (₸)</label>
+                    <label className="form-label">Сумма ({currencySymbol()})</label>
                     <input
                       type="number"
                       value={amount}

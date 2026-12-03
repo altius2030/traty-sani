@@ -30,7 +30,7 @@ import type {
   RecurringItem,
   Period,
 } from '../types';
-import { toISODate, formatMoney, getPeriodLabel } from '../lib/format';
+import { toISODate, formatMoney, getPeriodLabel, currencySymbol } from '../lib/format';
 import { CATEGORY_ICONS, getCategoryIcon, CHART_COLORS } from '../lib/icons';
 
 interface AddExpenseModalProps {
@@ -232,7 +232,7 @@ export default function AddExpenseModal({
           <div className="form-row">
             <div className="form-group">
               <label className="form-label" htmlFor="expense-amount">
-                Сумма (₸)
+                Сумма ({currencySymbol()})
               </label>
               <input
                 id="expense-amount"
@@ -409,7 +409,7 @@ export function AddDepositModal({
           <div className="form-row">
             <div className="form-group">
               <label className="form-label" htmlFor="deposit-amount">
-                Сумма (₸) <span style={{ color: 'var(--accent-danger)' }}>*</span>
+                Сумма ({currencySymbol()}) <span style={{ color: 'var(--accent-danger)' }}>*</span>
               </label>
               <input
                 id="deposit-amount"
@@ -675,7 +675,7 @@ export function EditExpenseModal({
           <div className="form-row">
             <div className="form-group">
               <label className="form-label" htmlFor="edit-expense-amount">
-                Сумма (₸)
+                Сумма ({currencySymbol()})
               </label>
               <input
                 id="edit-expense-amount"
@@ -824,7 +824,7 @@ export function EditDepositModal({
           <div className="form-row">
             <div className="form-group">
               <label className="form-label" htmlFor="edit-deposit-amount">
-                Сумма (₸) <span style={{ color: 'var(--accent-danger)' }}>*</span>
+                Сумма ({currencySymbol()}) <span style={{ color: 'var(--accent-danger)' }}>*</span>
               </label>
               <input
                 id="edit-deposit-amount"
@@ -976,7 +976,7 @@ export function AddBalanceModal({ onClose, onSubmit, accounts = [], preselectedA
         <form onSubmit={handleSubmit}>
           <div className="form-group">
             <label className="form-label" htmlFor="balance-amount">
-              Остаток (₸)
+              Остаток ({currencySymbol()})
             </label>
             <input
               id="balance-amount"
